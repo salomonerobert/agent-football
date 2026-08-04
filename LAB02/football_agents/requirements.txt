@@ -53,4 +53,4 @@ websockets==15.0.1
 zipp==4.1.0
 # A2A protocol (coach <-> captain) and MCP tools (player injury/substitution)
 google-adk[a2a]==2.1.0
-mcp
+mcp<2.0.0
