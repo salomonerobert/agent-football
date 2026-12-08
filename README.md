@@ -1,206 +1,139 @@
 ![Agentic Football Banner](img/banner.png)
 
-# ⚽ Agentic Football Workshop - Developer & Maintainer Guide
+# Agentic Football
 
-> [!NOTE]
-> This document is intended strictly for developers, maintainers, and authors of the Agentic Football Workshop codebase. If you are a workshop participant, please follow the student-facing instructions in [LAB_INSTRUCTIONS.md](LAB_INSTRUCTIONS.md).
+A 5v5 interactive AI soccer simulator and hands-on workshop built with Google ADK, the Agent2Agent (A2A) protocol, FastMCP, and Phaser 2D. Type tactical shouts from the touchline and watch a Head Coach agent delegate over A2A to a Team Captain, who coordinates four specialist player agents updating live tactical JSON profiles and reporting match fitness over MCP.
 
-This repository contains the source code, Phaser engine assets, and Agent Development Kit (ADK) configurations for a 5v5 interactive LLM soccer simulator workshop. The codebase is divided into two primary sections: **LAB01** (asset generation and custom onboarding) and **LAB02** (the live multi-agent simulation).
+## Architecture
 
----
-
-## 🏗️ Project Architecture
-
-The workspace is structured to separate concerns between frontend simulation layers and backend agent communication layers:
-
-```
-agent-football/
-├── mask.sh                      # Root masking script to overwrite solution files with templates
-├── LICENSE.md                   # Apache 2.0 license file
-├── LAB_INSTRUCTIONS.md          # Workshop student activity instructions
-├── ToDo.md                      # Release tracking tasklist
-├── LAB01/                       # Onboarding & asset generation portal
-│   ├── app.py                   # Solved FastAPI backend
-│   ├── task_app.py              # Incomplete task template for students
-│   ├── prompts.py               # Image generation prompts
-│   ├── utils.py                 # Spritesheet compilation & base64 utilities
-│   └── static/                  # Onboarding UI (HTML/Tailwind/JS)
-└── LAB02/                       # Multi-agent 2D soccer simulation
-    ├── README.md                # LAB02 overview
-    ├── run_lab02.sh             # Consolidated runner script (Frontend + Captain + Coach)
-    ├── football_agents/         # ADK agent configurations
-    │   ├── agent.py             # Head Coach agent (solved)
-    │   ├── task_agent.py        # Head Coach agent template
-    │   ├── captain.py           # Team Captain agent (solved)
-    │   ├── task_captain.py      # Team Captain agent template
-    │   ├── captain_server.py    # Captain A2A server launcher (solved)
-    │   ├── task_captain_server.py # Captain A2A server template
-    │   ├── football_mcp_server.py # FastMCP server hosting condition tools
-    │   └── specialist_agents/   # Specialist player agents
-    │       ├── defender.py      # Defender Specialist (solved)
-    │       ├── midfielder.py    # Midfielder Specialist (solved)
-    │       ├── forward.py       # Forward Specialist (solved)
-    │       ├── goalkeeper.py    # Goalkeeper Specialist (solved)
-    │       └── tools.py         # Profile I/O, backup/restore, & dummy MCP tools
-    └── frontend/                # Phaser 2D game engine client
-        ├── vite.config.js       # Vite development proxy configuration
-        ├── package.json         # Node.js dependencies
-        └── src/
-            ├── main.js          # Coach console UI, A2A/SSE handler, and MCP logger
-            └── game.js          # Core Phaser game loop & player state synchronization
+```mermaid
+flowchart LR
+    UI["Phaser 2D Game Client<br/>(Vite :5173)"] -->|"Coach shouts (/run_sse)"| Coach["Head Coach Agent<br/>(ADK Web :8000)"]
+    Coach -->|"A2A protocol"| Captain["Team Captain Agent<br/>(A2A Server :8001)"]
+    Captain --> Def["Defender Agent"]
+    Captain --> Mid["Midfielder Agent"]
+    Captain --> Fwd["Forward Agent"]
+    Captain --> GK["Goalkeeper Agent"]
+    Def & Mid & Fwd & GK -->|"update_profile"| State["player_state/*.json<br/>(27+ tactical attributes)"]
+    Def & Mid & Fwd & GK -->|"MCP over stdio"| MCP["FastMCP Condition Server<br/>(report_injury / request_substitution)"]
+    State -->|"live poll"| UI
+    MCP -->|"substitutions.json"| UI
 ```
 
----
+## Two-lab structure
 
-## 🛠️ Developer Environment Setup & Prerequisites
+- **LAB01 (Avatar Creator and Tactical Tuning):** FastAPI portal (`LAB01/app.py`) that generates custom red/blue team spritesheets with Gemini image generation and tunes 27+ player attributes per role.
+- **LAB02 (Live Multi-Agent Simulation):** Phaser 2D pitch wired to `ManagerAgent` (Coach), `TeamCaptain` (remote A2A agent), four specialist player agents (Defender, Midfielder, Forward, Goalkeeper), and `football_mcp_server.py` (FastMCP stdio tool server).
 
-Maintainers must configure their local environments with Google Cloud credentials and authorized SDKs to test model calls.
+## Quick start
 
-### 1. Cloning the Repository
-Clone the repository to your local workspace:
+If you are following the guided hands-on workshop (building each agent step by step from the task templates on `main`), start with **[LAB_INSTRUCTIONS.md](LAB_INSTRUCTIONS.md)**.
+
+To run the completed reference simulation locally:
+
 ```bash
 git clone https://github.com/salomonerobert/agent-football.git
 cd agent-football
+git checkout completed-labs
+cp .env.example .env
+# Fill in GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION in .env
+source venv/bin/activate
+cd LAB02
+bash run_lab02.sh
 ```
 
-### 2. Enabling required Google Cloud APIs
-Vertex AI model access requires enabling the Vertex AI service inside your Google Cloud project. 
+Open `http://localhost:5173/`, click **Kick Off!**, and enter tactical shouts in the Coach Bar (for example, `"everyone attack"` or `"park the bus"`).
 
-Install the Google Cloud CLI (`gcloud`) and run:
+## Repository layout
+
+```text
+agent-football/
+├── LAB_INSTRUCTIONS.md          # Participant workshop guide
+├── mask.sh                      # Masks solved files into workshop templates
+├── LAB01/                       # FastAPI spritesheet generator and tuning UI
+│   ├── app.py
+│   ├── prompts.py
+│   ├── utils.py
+│   └── static/
+└── LAB02/                       # Phaser 2D pitch + ADK / A2A / MCP agents
+    ├── run_lab02.sh             # Starts Vite frontend, Captain A2A, and Coach ADK Web
+    ├── football_agents/
+    │   ├── agent.py             # Head Coach (ManagerAgent)
+    │   ├── captain.py           # Team Captain orchestrator
+    │   ├── captain_server.py    # Captain A2A server launcher (:8001)
+    │   ├── football_mcp_server.py # FastMCP server (injury & substitution tools)
+    │   └── specialist_agents/   # Defender, Midfielder, Forward, Goalkeeper + tools
+    └── frontend/                # Vite + Phaser 2D client (:5173)
+```
+
+<details>
+<summary><b>Maintainer guide: prerequisites, two-branch SOP, and local verification</b></summary>
+
+### Prerequisites
+
+Enable Vertex AI in your Google Cloud project and ensure your account has `roles/aiplatform.user`:
+
 ```bash
-# Authenticate your CLI session
 gcloud auth login
-
-# Set your active GCP project ID
 gcloud config set project your-google-cloud-project-id
-
-# Enable the Vertex AI API service
 gcloud services enable aiplatform.googleapis.com
 ```
 
-Ensure your IAM user or service account has the **Vertex AI User** (`roles/aiplatform.user`) role assigned in the Google Cloud Console.
+Copy `.env.example` to `.env`:
 
-### 3. Initialize the Virtual Environment
-The repository packages a pre-configured Python virtual environment for developer convenience.
-```bash
-# Activate the python virtual environment
-source venv/bin/activate
-
-# Verify dependencies are correctly resolved
-pip list
-```
-
-### 4. Configure Environment Variables
-Copy the template `.env.example` to `.env` in the repository root:
-```bash
-cp .env.example .env
-```
-Open `.env` and fill in your authorized Google Cloud parameters:
 ```ini
 GOOGLE_GENAI_USE_VERTEXAI=true
 GOOGLE_CLOUD_PROJECT=your-google-cloud-project-id
 GOOGLE_CLOUD_LOCATION=us-central1
 ```
 
----
+### Two-branch workflow (`completed-labs` and `main`)
 
-## 📋 Standard Operating Procedure (SOP) for Code Changes
-
-This repository operates on a strict **two-branch system** to separate the completed reference solutions from the blank task templates delivered to students.
+`completed-labs` holds the solved reference implementation alongside `task_*.py` templates; `main` holds the masked participant workspace.
 
 ```mermaid
 graph TD
-    A["1. Branch from completed-labs"] --> B["2. Edit both solution & task files"]
-    B --> C["3. Create PR to completed-labs branch"]
-    C --> D["4. Merge PR into completed-labs"]
-    D --> E["5. Switch back to feature branch & run mask.sh"]
-    E --> F["6. Commit masked state & create PR to main branch"]
+    A["1. Branch from completed-labs"] --> B["2. Edit both solution and task files"]
+    B --> C["3. PR and merge into completed-labs"]
+    C --> D["4. Run bash mask.sh locally"]
+    D --> E["5. Commit masked state and PR into main"]
 ```
 
-### 1. Work off the `completed-labs` branch
-Never make changes directly on the `main` branch. Always checkout a feature branch branching out from the solved reference branch:
-```bash
-git checkout completed-labs
-git pull origin completed-labs
-git checkout -b feature/my-feature-name
-```
-
-### 2. Modify both code versions in parallel
-When adding a feature or fixing a bug, implement it in **both** files in the pair:
-*   The completed file (e.g. `LAB02/football_agents/specialist_agents/defender.py`).
-*   The student task template file (e.g. `LAB02/football_agents/specialist_agents/task_defender.py`), ensuring that the `# TODO` comment blocks and blank constants reflect your structural updates.
-
-### 3. Submit Pull Request to `completed-labs`
-Push your feature branch and create a Pull Request targeting the **`completed-labs`** branch. Once reviewed and accepted, merge the feature branch. This ensures that the master history of the solved workshop remains intact and up-to-date.
-
-### 4. Apply Masking locally
-Go back to your local feature branch, pull the latest updates, and run the master masking script from the root of the project:
-```bash
-bash mask.sh
-```
-This script will overwrite all completed solved files (`app.py`, `agent.py`, etc.) with their task template files (`task_app.py`, etc.) and delete the now-redundant task templates, leaving only the incomplete workspace for the students.
-
-### 5. Submit Pull Request to `main`
-Commit the masked changes to your feature branch, push it to remote, and open a second Pull Request targeting the **`main`** branch. Once merged, the student workspace is updated!
-
----
-
-## 🧪 Testing and Verification
-
-Before releasing code, maintainers should test the components locally to verify everything is working.
-
-### Testing LAB01 (Avatar Creator)
-1. Navigate to `LAB01` and run the FastAPI server:
+1. Branch off `completed-labs`:
    ```bash
-   cd LAB01
-   uvicorn app:app --host 127.0.0.1 --port 8002 --reload
+   git checkout completed-labs
+   git pull origin completed-labs
+   git checkout -b feature/my-feature-name
    ```
-2. Navigate to `http://127.0.0.1:8002` in your browser.
-3. Generate spritesheets for blue and red teams. Verify they are correctly written to `LAB02/frontend/public/assets/sprites/`.
-4. Modify sliders in **Step 2 (Tactical Tuning)**, click **"Save Player Profiles"** and verify that all 27+ attributes are written cleanly to `LAB02/frontend/public/player_state/*.json`.
+2. Update both the solved file (e.g. `defender.py`) and its paired template (`task_defender.py`).
+3. Merge your PR into `completed-labs`.
+4. Pull updates on your feature branch, run `bash mask.sh` to overwrite solved files with templates, and open a second PR targeting `main`.
 
-### Testing LAB02 (Soccer Simulation)
-Maintainers can run the services using the consolidated startup script or by starting each service manually in separate terminals.
+### Local testing and E2E verification
 
-#### Option A: Run using the Consolidated Script (Recommended)
-1. Navigate to the `LAB02` directory:
-   ```bash
-   cd LAB02
-   ```
-2. Start all three services concurrently:
-   *   **To run the completed reference solution**:
-       ```bash
-       bash run_lab02.sh
-       ```
-   *   **To run the student task templates**:
-       ```bash
-       bash run_lab02.sh task
-       ```
-3. Press `Ctrl+C` in the terminal to gracefully stop all services.
+**LAB01 (Avatar Creator):**
+```bash
+cd LAB01
+uvicorn app:app --host 127.0.0.1 --port 8002 --reload
+```
+Open `http://127.0.0.1:8002`, generate spritesheets (verified in `LAB02/frontend/public/assets/sprites/`), and save player profiles (verified in `LAB02/frontend/public/player_state/*.json`).
 
-#### Option B: Run Manually in Separate Terminals
-Start the following three commands in separate terminals:
+**LAB02 (Consolidated runner):**
+```bash
+cd LAB02
+bash run_lab02.sh        # Completed reference solution
+bash run_lab02.sh task   # Participant task templates
+```
 
-1.  **Frontend Server**:
-    ```bash
-    cd LAB02/frontend
-    npm run dev
-    ```
-    *Runs Vite on `http://localhost:5173/`.*
+**LAB02 (Manual three-terminal launch):**
+1. Frontend (`:5173`): `cd LAB02/frontend && npm run dev`
+2. Captain A2A (`:8001`): `cd LAB02 && python3 -m football_agents.captain_server`
+3. Coach ADK Web (`:8000`): `cd LAB02 && ../venv/bin/adk web football_agents/agent.py`
 
-2.  **Captain A2A Server**:
-    ```bash
-    cd LAB02
-    python3 -m football_agents.captain_server # (use .task_captain_server for templates)
-    ```
-    *Exposes the Captain remote agent on port 8001.*
+Verify on `http://localhost:5173/` that a Coach Bar shout flows from Coach to Captain over A2A, triggers specialist `update_profile` calls, and returns the assembled huddle quotes.
 
-3.  **Coach Server (ADK Web)**:
-    ```bash
-    cd LAB02
-    ../venv/bin/adk web football_agents/agent.py # (use /task_agent.py for templates)
-    ```
-    *Runs the ADK Web proxy on port 8000.*
+</details>
 
-### E2E Verification Flow
-Open `http://localhost:5173/` in your browser, click **Kick Off!**, and type shouts into the Coach Bar (e.g., "everyone attack"). Verify in the logs that the Coach delegates to the Captain, the Captain delegates to individual players, the players execute `update_profile` tool calls, and the final quotes are assembled into the huddle response.
+## License
+
+Licensed under the Apache License 2.0. See [LICENSE.md](LICENSE.md).
